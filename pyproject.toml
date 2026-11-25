@@ -1,0 +1,35 @@
+[tool.poetry]
+name = "deepphish"
+version = "1.0.0"
+description = "Enterprise-Grade Multi-Modal Phishing Triage Engine & URL Forensics Platform"
+authors = ["Principal Cybersecurity Software Engineer <sec-eng@deepphish.io>"]
+readme = "README.md"
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.110.0"
+uvicorn = "^0.28.0"
+pydantic = "^2.6.0"
+pydantic-settings = "^2.2.0"
+streamlit = "^1.32.0"
+playwright = "^1.42.0"
+pymupdf = "^1.23.0"
+pdfminer-six = "^20231228"
+opencv-python = "^4.9.0"
+pyzbar = "^0.1.9"
+python-whois = "^0.8.0"
+levenshtein = "^0.25.0"
+pillow = "^10.2.0"
+requests = "^2.31.0"
+beautifulsoup4 = "^4.12.0"
+nest-asyncio = "^1.6.0"
+httpx = "^0.27.0"
+idna = "^3.6"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.0.0"
+pytest-asyncio = "^0.23.0"
+
+[build-system]
+requires = ["poetry-core>=1.0.0"]
+build-backend = "poetry.core.masonry.api"
