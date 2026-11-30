@@ -1,0 +1,16 @@
+.git
+.github
+.pytest_cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.env
+.venv
+env/
+venv/
+*.docx
+*.pdf
+*.pptx
+template_media/
+mindcraft hackethon3/
