@@ -8,6 +8,7 @@ from typing import Optional, Tuple
 from config.settings import settings
 from core.exceptions import UnresolvableDomainError
 from core.logging import logger
+from core.security import is_ip_private_or_blocked
 
 
 class WhoisSSLInspector:
@@ -26,9 +27,11 @@ class WhoisSSLInspector:
 
     def get_domain_age(self, domain: str) -> Tuple[Optional[int], bool, Optional[str], Optional[str]]:
         hostname = self.extract_hostname(domain)
-        orig_timeout = socket.getdefaulttimeout()
+        # SSRF check: do not query whois for internal/private hosts
+        if hostname in ("localhost", "127.0.0.1", "0.0.0.0") or is_ip_private_or_blocked(hostname):
+            return None, False, None, "Internal host queried; WHOIS check blocked."
+
         try:
-            socket.setdefaulttimeout(3.0)
             w = whois.whois(hostname)
             creation_date = w.creation_date
 
@@ -49,11 +52,13 @@ class WhoisSSLInspector:
             return age_days, is_new, creation_str, None
         except Exception as e:
             return None, False, None, f"WHOIS query error: {str(e)}"
-        finally:
-            socket.setdefaulttimeout(orig_timeout)
 
-    def inspect_ssl(self, domain: str, port: int = 443, timeout: float = 5.0) -> Tuple[bool, Optional[str], Optional[str]]:
+    def inspect_ssl(self, domain: str, port: int = 443, timeout: float = 3.0) -> Tuple[bool, Optional[str], Optional[str]]:
         hostname = self.extract_hostname(domain)
+        # SSRF check
+        if hostname in ("localhost", "127.0.0.1", "0.0.0.0") or is_ip_private_or_blocked(hostname):
+            return False, None, "Internal host; SSL check blocked."
+
         ctx = ssl.create_default_context()
 
         try:

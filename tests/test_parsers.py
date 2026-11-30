@@ -3,7 +3,7 @@ Unit tests for PDF Parser and Vision / QR Parser modules.
 """
 
 import io
-import fitz
+import pymupdf as fitz
 import pytest
 import numpy as np
 from PIL import Image, ImageDraw

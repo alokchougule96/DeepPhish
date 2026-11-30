@@ -17,13 +17,22 @@ class InvalidInputFormatError(DeepPhishException):
     error_code = "INVALID_INPUT_FORMAT"
 
 
+class SSRFSecurityError(DeepPhishException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    error_code = "SSRF_SECURITY_VIOLATION"
+
+
+# Use HTTP_422_UNPROCESSABLE_CONTENT to fix StarletteDeprecationWarning
+_HTTP_422 = getattr(status, "HTTP_422_UNPROCESSABLE_CONTENT", 422)
+
+
 class PDFStreamParsingError(DeepPhishException):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = _HTTP_422
     error_code = "PDF_STREAM_PARSING_FAILED"
 
 
 class QRDecodingError(DeepPhishException):
-    status_code = status.HTTP_422_UNPROCESSABLE_ENTITY
+    status_code = _HTTP_422
     error_code = "QR_DECODING_FAILED"
 
 

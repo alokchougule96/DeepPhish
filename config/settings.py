@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     API_V1_STR: str = "/api/v1"
     DEBUG: bool = False
 
+    # Security & Protection Settings
+    ENABLE_SSRF_PROTECTION: bool = Field(default=True)
+    MAX_UPLOAD_SIZE_BYTES: int = Field(default=25 * 1024 * 1024)  # 25 MB max upload
+    MAX_PDF_PAGES: int = Field(default=100)  # PDF decompression bomb protection
+
     # Weighted Threat Scoring Parameters (Cap: 100)
     WEIGHT_PDF_SUSPICIOUS_ACTION: int = Field(default=30)
     WEIGHT_QR_PAYLOAD: int = Field(default=20)

@@ -8,9 +8,10 @@ and captures full-page viewport screenshots.
 import base64
 from urllib.parse import urlparse
 from typing import List, Tuple, Dict, Any, Optional
-from playwright.sync_api import sync_playwright, Browser, Page, Response, Error as PlaywrightError
+from playwright.sync_api import sync_playwright, Browser, Page, Response, Route, Request, Error as PlaywrightError
 from deepphish.schemas.scan import RedirectHop, DOMIndicators
 from deepphish.config import DECEPTIVE_TITLE_KEYWORDS
+from core.security import is_ip_private_or_blocked
 
 
 class SandboxResult:
@@ -57,6 +58,18 @@ class DynamicSandboxTracer:
                 )
                 
                 page = context.new_page()
+
+                # SSRF Protection: Block internal, loopback, and metadata network routes
+                def handle_route(route: Route, request: Request):
+                    req_url = request.url.lower()
+                    parsed = urlparse(req_url)
+                    hostname = parsed.hostname or ""
+                    if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or is_ip_private_or_blocked(hostname):
+                        route.abort("blockedbyclient")
+                        return
+                    route.continue_()
+
+                page.route("**/*", handle_route)
 
                 # Track HTTP Response Redirect Chain
                 response_hops: List[Dict[str, Any]] = []

@@ -5,6 +5,7 @@ and terminal page viewport screenshot previews.
 """
 
 import base64
+import html
 import json
 import streamlit as st
 from PIL import Image
@@ -146,12 +147,19 @@ if analyze_button:
                 if not uploaded_file:
                     st.error("Please upload a PDF document file.")
                     st.stop()
+                # 25 MB max limit
+                if uploaded_file.size > 25 * 1024 * 1024:
+                    st.error("Uploaded file exceeds 25 MB maximum size limit.")
+                    st.stop()
                 file_bytes = uploaded_file.read()
                 scan_result = engine.triage_file(file_bytes, uploaded_file.name)
 
             else:  # Image File
                 if not uploaded_file:
                     st.error("Please upload an image file.")
+                    st.stop()
+                if uploaded_file.size > 25 * 1024 * 1024:
+                    st.error("Uploaded file exceeds 25 MB maximum size limit.")
                     st.stop()
                 file_bytes = uploaded_file.read()
                 scan_result = engine.triage_file(file_bytes, uploaded_file.name)
@@ -163,9 +171,10 @@ if analyze_button:
     if scan_result:
         st.divider()
 
-        # Verdict Card Styling
+        # Verdict Card Styling with HTML escaping
         verdict = scan_result.verdict
         score = scan_result.threat_score
+        safe_verdict_str = html.escape(str(verdict.value))
 
         if verdict == VerdictEnum.SAFE:
             card_class = "verdict-safe"
@@ -179,7 +188,7 @@ if analyze_button:
 
         st.markdown(f"""
         <div class="verdict-card {card_class}">
-            <div class="verdict-text">{badge_icon} VERDICT: {verdict.value}</div>
+            <div class="verdict-text">{badge_icon} VERDICT: {safe_verdict_str}</div>
             <div class="score-text">AGGREGATE THREAT SCORE: {score} / 100</div>
         </div>
         """, unsafe_allow_html=True)

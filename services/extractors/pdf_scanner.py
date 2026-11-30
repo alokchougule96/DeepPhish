@@ -1,10 +1,11 @@
 import io
 import re
-import fitz
+import pymupdf as fitz
 from typing import List, Set, Dict, Any
 from pdfminer.high_level import extract_pages
 from pdfminer.layout import LTTextContainer, LTImage
 
+from config.settings import settings
 from core.exceptions import PDFStreamParsingError
 from core.logging import logger
 from services.extractors.qr_decoder import QRDecoder
@@ -39,7 +40,10 @@ class PDFScanner:
             doc = fitz.open(stream=pdf_bytes, filetype="pdf")
             result.page_count = len(doc)
 
-            for page_num in range(result.page_count):
+            # Decompression / Page bomb protection
+            max_pages = min(result.page_count, getattr(settings, "MAX_PDF_PAGES", 100))
+
+            for page_num in range(max_pages):
                 page = doc[page_num]
 
                 # Extract annotation links
@@ -53,7 +57,7 @@ class PDFScanner:
                 page_text = page.get_text("text") or ""
                 result.raw_text += page_text + "\n"
                 for u in self.URL_REGEX.findall(page_text):
-                    result.urls.add(u.rstrip(".,;)\]"))
+                    result.urls.add(u.rstrip(r".,;)\]"))
 
                 # Render page to memory buffer for vision QR parsing
                 pix = page.get_pixmap(dpi=150)
@@ -129,12 +133,16 @@ class PDFScanner:
     def _fallback_stream_inspection(self, pdf_bytes: bytes, result: PDFScanResult) -> None:
         pdf_stream = io.BytesIO(pdf_bytes)
         try:
+            page_count = 0
             for page_layout in extract_pages(pdf_stream):
+                page_count += 1
+                if page_count > getattr(settings, "MAX_PDF_PAGES", 100):
+                    break
                 for element in page_layout:
                     if isinstance(element, LTTextContainer):
                         text = element.get_text()
                         for u in self.URL_REGEX.findall(text):
-                            result.urls.add(u.rstrip(".,;)\]"))
+                            result.urls.add(u.rstrip(r".,;)\]"))
                     elif isinstance(element, LTImage):
                         try:
                             stream = element.stream

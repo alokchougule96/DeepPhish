@@ -49,3 +49,22 @@ def test_scan_file_empty_bad_request():
         files={"file": ("empty.pdf", b"", "application/pdf")}
     )
     assert response.status_code == 400
+
+
+def test_ssrf_blocked_localhost():
+    response = client.post("/api/v1/scan/url", json={"url": "http://localhost:8501/admin"})
+    assert response.status_code == 400
+    assert "SSRF" in response.json()["detail"]
+
+
+def test_ssrf_blocked_private_ip():
+    response = client.post("/api/v1/scan/url", json={"url": "http://192.168.1.1/router"})
+    assert response.status_code == 400
+    assert "SSRF" in response.json()["detail"]
+
+
+def test_ssrf_blocked_cloud_metadata():
+    response = client.post("/api/v1/scan/url", json={"url": "http://169.254.169.254/latest/meta-data"})
+    assert response.status_code == 400
+    assert "SSRF" in response.json()["detail"]
+

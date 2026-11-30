@@ -6,7 +6,7 @@ stream-embedded links, raw text URLs, and embedded images from PDF documents usi
 
 import io
 import re
-import fitz  # PyMuPDF
+import pymupdf as fitz
 from typing import List, Dict, Set, Tuple, Any
 from pdfminer.high_level import extract_pages
 from pdfminer.layout import LTTextContainer, LTAnno, LTChar, LTImage
@@ -37,10 +37,12 @@ class PDFParser:
             result.error = "PDF data is empty"
             return result
 
-        # 1. Parse via PyMuPDF (fitz)
+        # 1. Parse via PyMuPDF (pymupdf / fitz)
         try:
             doc = fitz.open(stream=pdf_data, filetype="pdf")
-            for page_num in range(len(doc)):
+            max_pages = min(len(doc), 100)  # Decompression bomb cap
+
+            for page_num in range(max_pages):
                 page = doc[page_num]
 
                 # Extract Links from page annotations
@@ -57,7 +59,7 @@ class PDFParser:
                 result.raw_text += text + "\n"
                 found_text_urls = self.URL_REGEX.findall(text)
                 for u in found_text_urls:
-                    result.urls.add(u.rstrip(".,;)\]"))
+                    result.urls.add(u.rstrip(r".,;)\]"))
 
                 # Extract Images from Page
                 image_list = page.get_images(full=True)
@@ -82,7 +84,6 @@ class PDFParser:
         try:
             self._pdfminer_deep_scan(pdf_data, result)
         except Exception:
-            # Defensive handling: don't overwrite PyMuPDF results if pdfminer fails
             pass
 
         return result
@@ -128,13 +129,17 @@ class PDFParser:
         """
         pdf_stream = io.BytesIO(pdf_data)
         try:
+            page_count = 0
             for page_layout in extract_pages(pdf_stream):
+                page_count += 1
+                if page_count > 100:
+                    break
                 for element in page_layout:
                     if isinstance(element, LTTextContainer):
                         text = element.get_text()
                         found = self.URL_REGEX.findall(text)
                         for u in found:
-                            result.urls.add(u.rstrip(".,;)\]"))
+                            result.urls.add(u.rstrip(r".,;)\]"))
                     elif isinstance(element, LTImage):
                         try:
                             stream = element.stream

@@ -4,9 +4,9 @@ from fastapi import APIRouter, UploadFile, File, HTTPException, status
 from fastapi.responses import JSONResponse
 
 from config.settings import settings
-from core.exceptions import DeepPhishException, InvalidInputFormatError
+from core.exceptions import DeepPhishException, InvalidInputFormatError, SSRFSecurityError
 from core.logging import logger
-from core.security import compute_sha256, sanitize_url
+from core.security import compute_sha256, sanitize_url, is_safe_public_url
 from api.v1.schemas import URLScanRequest, ScanResult, InputModality, DomainIntelResult, DOMIndicators
 from services.extractors.pdf_scanner import PDFScanner
 from services.extractors.qr_decoder import QRDecoder
@@ -56,6 +56,13 @@ def scan_url(payload: URLScanRequest):
         raise InvalidInputFormatError("Target URL string parameter cannot be empty.")
 
     clean_url = sanitize_url(payload.url)
+
+    # SSRF Protection Check
+    if settings.ENABLE_SSRF_PROTECTION:
+        is_safe, reason = is_safe_public_url(clean_url)
+        if not is_safe:
+            raise SSRFSecurityError(f"Security Alert (SSRF Blocked): {reason}")
+
     scan_id = str(uuid.uuid4())
     sha256_hash = compute_sha256(clean_url.encode("utf-8"))
 
@@ -107,10 +114,16 @@ def scan_file(file: UploadFile = File(...)):
             raise InvalidInputFormatError("No upload payload supplied or missing filename attribute.")
 
         filename = file.filename
-        file_bytes = file.file.read()
+
+        # Read with size limit validation to prevent memory exhaustion / DoS
+        max_bytes = settings.MAX_UPLOAD_SIZE_BYTES
+        file_bytes = file.file.read(max_bytes + 1)
 
         if not file_bytes:
             raise InvalidInputFormatError("Uploaded payload is 0 bytes.")
+
+        if len(file_bytes) > max_bytes:
+            raise InvalidInputFormatError(f"Uploaded file exceeds maximum permitted size of {max_bytes // (1024 * 1024)} MB.")
 
         scan_id = str(uuid.uuid4())
         sha256_hash = compute_sha256(file_bytes)
@@ -178,6 +191,12 @@ def scan_file(file: UploadFile = File(...)):
                 screenshot_base64=None,
                 error_message="No actionable target URL detected in file payload."
             )
+
+        # Validate primary URL against SSRF
+        if settings.ENABLE_SSRF_PROTECTION:
+            is_safe, reason = is_safe_public_url(primary_url)
+            if not is_safe:
+                raise SSRFSecurityError(f"Embedded target URL blocked by SSRF filter: {reason}")
 
         browser_res = run_sync_browser_trace(primary_url)
         terminal_url = browser_res.terminal_url or primary_url

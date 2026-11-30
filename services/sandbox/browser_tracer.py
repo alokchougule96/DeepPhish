@@ -6,6 +6,7 @@ from playwright.sync_api import sync_playwright, Browser, Page, Response, Route,
 from config.settings import settings
 from core.exceptions import SandboxExecutionError
 from core.logging import logger
+from core.security import is_ip_private_or_blocked
 from api.v1.schemas import RedirectHop, DOMIndicators
 
 
@@ -59,13 +60,25 @@ class PlaywrightBrowserTracer:
 
             def handle_route(route: Route, request: Request):
                 req_url = request.url.lower()
-                parsed_path = urlparse(req_url).path
+                parsed = urlparse(req_url)
+                hostname = parsed.hostname or ""
+
+                # SSRF Protection inside Sandbox
+                if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1") or is_ip_private_or_blocked(hostname):
+                    logger.warning("Aborting SSRF / internal request in sandbox", extra={"context": {"url": request.url}})
+                    result.aborted_requests.append(request.url)
+                    route.abort("blockedbyclient")
+                    return
+
+                # Block dangerous binary downloads
+                parsed_path = parsed.path
                 if any(parsed_path.endswith(ext) for ext in settings.BLOCKED_EXTENSIONS):
                     logger.warning("Aborting dangerous binary download request", extra={"context": {"url": request.url}})
                     result.aborted_requests.append(request.url)
                     route.abort("blockedbyclient")
-                else:
-                    route.continue_()
+                    return
+
+                route.continue_()
 
             page.route("**/*", handle_route)
 
@@ -125,7 +138,7 @@ class PlaywrightBrowserTracer:
                     result.redirect_chain.append(
                         RedirectHop(
                             step=step_idx,
-                            url=final_domain,
+                            url=final_url,
                             status_code=200,
                             domain=final_domain,
                             redirect_type="JavaScript / Meta-Refresh"
